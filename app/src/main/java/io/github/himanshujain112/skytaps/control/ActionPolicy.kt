@@ -8,7 +8,7 @@ private val punctuation = Regex("[^\\p{L}\\p{N}]+")
 private val camelCase = Regex("(?<=[a-z0-9])(?=[A-Z])|(?<=[A-Z])(?=[A-Z][a-z])")
 
 private fun words(value: String) = Normalizer.normalize(value, Normalizer.Form.NFKC)
-    .lowercase().replace(punctuation, " ").trim()
+    .lowercase().replace("\u0307", "").replace(punctuation, " ").trim()
 
 // Ignore the package prefix in resource IDs. A payment app can also have a search box.
 private fun Item.evidence(): String {
@@ -16,7 +16,9 @@ private fun Item.evidence(): String {
     return words("$label $id $state")
 }
 
-private fun terms(vararg patterns: String) = Regex("\\b(?:${patterns.joinToString("|")})\\b")
+// Explicit boundaries, because \b does not treat letters such as ö or ə as part of a word.
+private fun terms(vararg patterns: String) =
+    Regex("(?<![\\p{L}\\p{N}])(?:${patterns.joinToString("|")})(?![\\p{L}\\p{N}])")
 
 private val blocked = terms(
     "pass ?(?:word|code|key|phrase)s?", "m?pin", "otp", "one time (?:password|code|pin)",
@@ -26,29 +28,29 @@ private val blocked = terms(
     "permissions?", "allow", "deny", "grant", "while using the app", "only this time"
 )
 private val protectedApp = terms("permissioncontroller", "permission controller", "packageinstaller")
+// Only paying and deleting ask for approval.
 private val consequential = terms(
-    "send", "resend", "post", "repost", "publish", "share", "forward", "reply all", "upload", "invite",
-    "pay", "make payment", "purchase", "buy", "check ?out", "place order", "order now", "subscribe",
-    "transfer", "withdraw", "deposit", "refund", "book now", "top up", "recharge", "donate",
+    "pay", "make payment", "send money", "purchase", "buy", "check ?out", "place order", "order now", "subscribe",
+    "transfer", "withdraw", "deposit", "top up", "recharge", "donate",
     "delete", "remove", "erase", "discard", "trash", "wipe", "uninstall", "overwrite",
     "clear (?:all|data|storage|history|chat|messages)", "(?:factory|hard) reset", "reset (?:all|device)",
-    "submit", "authori[sz]e", "approve", "confirm", "unsubscribe", "cancel (?:order|subscription)",
-    "sign ?(?:out|up)", "log ?out", "(?:create|add|change|close|deactivate|disable) account",
-    "change (?:email|phone|address)", "save (?:profile|changes)"
+    "cancel (?:order|subscription)", "(?:close|deactivate) account",
+    // Turkish and Azerbaijani.
+    "sil", "silin", "kald[ıi]r", "öde", "ödeme yap", "satın al", "sipariş ver", "para gönder", "havale", "eft",
+    "abone ol", "ödə", "ödəniş et", "sifariş et", "pul göndər"
 )
-private val sensitiveField = terms(
-    "amount", "recipient", "payee", "beneficiary", "account (?:number|no)", "iban", "upi",
-    "card (?:number|holder|expiry)", "credit card", "debit card", "routing number",
-    "e ?mail", "phone", "mobile number", "address", "date of birth", "ssn", "tax id", "user ?name"
-)
+// Harmless alone, but they complete a payment or a deletion when the screen is about one.
+private val commit = terms("send", "submit", "authori[sz]e", "approve", "confirm", "book now", "gönder", "göndər",
+    "onayla", "təsdiq et")
 private val riskyContext = terms(
     "payments?", "transaction", "billing", "bank", "banking", "wallet", "paypal", "phonepe", "paytm",
-    "deletion", "cannot be undone", "permanently", "subscription", "edit profile", "account settings",
-    "privacy", "private account", "public profile", "location sharing"
+    "deletion", "cannot be undone", "permanently", "subscription",
+    "ödeme", "banka", "cüzdan", "ödəniş", "geri alınamaz", "kalıcı olarak"
 )
 private val ambiguous = setOf(
     "", "button", "yes", "ok", "okay", "continue", "proceed", "next", "done", "save", "apply",
-    "accept", "agree", "i agree", "finish", "update", "enable", "disable", "confirm", "verify", "submit"
+    "accept", "agree", "i agree", "finish", "update", "enable", "disable", "confirm", "verify", "submit",
+    "evet", "tamam", "devam", "bəli", "davam et"
 )
 private val search = terms("search", "query", "find")
 private val routineControls = setOf("play", "play video", "pause", "pause video", "search", "back", "home",
@@ -78,16 +80,15 @@ internal fun decide(step: Step, screen: Screen, modelSensitive: Boolean = step.s
     val target = item.evidence()
     val app = words(screen.app)
     if (protectedApp.containsMatchIn(app) || blocked.containsMatchIn(target)) return Decision.BLOCK
-    if (step.kind == Kind.LONG_PRESS) return Decision.REVIEW
-    if (step.kind == Kind.TAP && item.label.isBlank() && item.viewId.isBlank()) return Decision.REVIEW
 
     val label = words(item.label)
     if (isChrome(screen.app) && item.editable && item.viewId == "${screen.app}:id/url_bar") return ordinary
     if (item.editable && search.containsMatchIn(target)) return ordinary
     val toggle = item.state == "checked" || item.state == "unchecked"
     val generic = label in ambiguous || label.all { it.isDigit() } || toggle
-    if (!item.editable && !generic) {
-        return if (consequential.containsMatchIn(target)) Decision.REVIEW else ordinary
+    if (!item.editable) {
+        if (consequential.containsMatchIn(target)) return Decision.REVIEW
+        if (!generic && !commit.containsMatchIn(target)) return ordinary
     }
 
     // A prompt or form can qualify a generic control. Other buttons are independent actions.
@@ -95,11 +96,16 @@ internal fun decide(step: Step, screen: Screen, modelSensitive: Boolean = step.s
         .filter { !it.clickable || it.editable }
         .joinToString(" | ") { it.evidence() }
     if (blocked.containsMatchIn(context)) return Decision.BLOCK
-    if (item.editable && step.kind == Kind.TAP) return ordinary
-    if (riskyContext.containsMatchIn("$app | $target | $context")) return Decision.REVIEW
-    if (!item.editable && consequential.containsMatchIn("$target | $context")) return Decision.REVIEW
-    if (sensitiveField.containsMatchIn(target)) return Decision.REVIEW
-    if ((!item.editable || label == "text field" || label.isBlank()) && sensitiveField.containsMatchIn(context))
+    // Typing alone neither pays nor deletes.
+    if (item.editable) return ordinary
+    if (riskyContext.containsMatchIn("$app | $target | $context") || consequential.containsMatchIn(context))
         return Decision.REVIEW
     return ordinary
+}
+
+/** For Enter and for taps on drawn screens, which have no label of their own to judge. */
+internal fun paymentOrDeletion(screen: Screen): Boolean {
+    val text = words(screen.app) + " | " + screen.items.filter { !it.clickable || it.editable }
+        .joinToString(" | ") { it.evidence() }
+    return riskyContext.containsMatchIn(text) || consequential.containsMatchIn(text)
 }

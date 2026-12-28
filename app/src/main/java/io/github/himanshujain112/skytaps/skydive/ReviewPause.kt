@@ -4,15 +4,15 @@ package io.github.himanshujain112.skytaps.skydive
 
 import java.util.Locale
 
-/** Which controls get a short, cancellable pause before Skydive presses them: sending, paying, deleting. */
+/** Which controls get a short, cancellable pause before Skydive presses them: paying and deleting. */
 internal object ReviewPause {
     const val MS = 4_000L
     private const val MAX_LABEL = 40
 
     private val risky = Regex(
-        "(?<![\\p{L}\\p{N}])(?:send|resend|post|publish|pay|buy|purchase|place order|order now|transfer|donate|" +
+        "(?<![\\p{L}\\p{N}])(?:send money|pay|buy|purchase|place order|order now|transfer|donate|" +
             "subscribe|delete|remove|erase|discard|trash|uninstall|" +
-            "gönder|paylaş|sil|kaldır|öde|satın al)(?![\\p{L}\\p{N}])"
+            "para gönder|sil|kaldır|öde|satın al|ödə|pul göndər)(?![\\p{L}\\p{N}])"
     )
 
     /** The first label that names a risky action, or null. Long texts are content, not buttons. */

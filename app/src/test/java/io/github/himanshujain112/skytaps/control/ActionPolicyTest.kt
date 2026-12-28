@@ -16,7 +16,7 @@ class ActionPolicyTest {
         assertEquals(Decision.RUN, liveDecision(flagged, screen(button("Play video")), true))
         assertEquals(Decision.REVIEW, liveDecision(flagged, screen(button("Play video")), false))
         assertEquals(Decision.RUN, liveDecision(type.copy(sensitive = true), screen(field("Search")), true))
-        for (label in listOf("Send money", "Pay", "Delete", "Transfer", "Save changes", "Share"))
+        for (label in listOf("Send money", "Pay", "Delete", "Transfer"))
             assertEquals(label, Decision.REVIEW, liveDecision(flagged, screen(button(label)), true))
         assertEquals(Decision.BLOCK, liveDecision(flagged, screen(button("Allow")), true))
         assertEquals(Decision.BLOCK, liveDecision(flagged, screen(button("Open", "app:id/password")), true))
@@ -34,17 +34,18 @@ class ActionPolicyTest {
     @Test fun onlyTheTargetActionCounts() {
         val inbox = screen(button("Search"), button("Send"), button("Delete"), button("Allow"))
         assertEquals(Decision.RUN, decide(tap.copy(text = "Pay"), inbox))
-        assertEquals(Decision.REVIEW, decide(tap.copy(target = 1, text = "Search"), inbox))
+        assertEquals(Decision.RUN, decide(tap.copy(target = 1, text = "Search"), inbox))
+        assertEquals(Decision.REVIEW, decide(tap.copy(target = 2), inbox))
         assertEquals(Decision.RUN, decide(tap, screen(button("Cancel"), caption("Delete permanently?"))))
         assertEquals(Decision.RUN, decide(tap, screen(button("Save"), button("Delete"))))
     }
 
     @Test fun punctuationAndIdsIdentifyConsequences() {
-        for (label in listOf("SEND!", "Post…", "Share via", "Delete photo", "Pay ₹500", "Buy now",
-            "Place-order", "Check out", "Clear history", "Submit form", "Sign out", "Deactivate account")) {
+        for (label in listOf("Delete photo", "Pay ₹500", "Buy now", "Place-order", "Check out",
+            "Clear history", "Deactivate account", "SİL", "Öde", "Satın al", "KALDIR", "Ödə")) {
             assertEquals(label, Decision.REVIEW, decide(tap, screen(button(label))))
         }
-        for (id in listOf("action_send", "btnDeleteForever", "payButton", "place_order")) {
+        for (id in listOf("btnDeleteForever", "payButton", "place_order")) {
             assertEquals(id, Decision.REVIEW, decide(tap, screen(button("→", "app:id/$id"))))
         }
     }
@@ -62,18 +63,21 @@ class ActionPolicyTest {
         assertEquals(Decision.RUN, decide(type, screen(field("Text field"), button("Post"))))
     }
 
-    @Test fun sensitiveEditsUseLocalFieldMetadata() {
-        for (item in listOf(field("Amount"), field("New email address"), field("Text field", "app:id/cardNumber"))) {
-            assertEquals(item.label, Decision.REVIEW, decide(type, screen(item)))
-        }
-        assertEquals(Decision.REVIEW, decide(type, screen(field("Text field"), caption("Recipient"))))
+    @Test fun sendingSharingAndEditingRunWithoutApproval() {
+        for (label in listOf("SEND!", "Post…", "Share via", "Submit form", "Sign out", "Gönder", "Silent mode"))
+            assertEquals(label, Decision.RUN, decide(tap, screen(button(label))))
+        assertEquals(Decision.RUN, decide(type, screen(field("Amount"), app = "example.wallet")))
+        assertEquals(Decision.RUN, decide(Step(Kind.LONG_PRESS, 0), screen(button("Alex"))))
     }
 
-    @Test fun ambiguousActionsUseThePromptAppAndState() {
+    @Test fun ambiguousActionsAskOnlyAboutPaymentOrDeletion() {
         assertEquals(Decision.REVIEW, decide(tap, screen(button("OK"), caption("Delete all messages?"))))
         assertEquals(Decision.REVIEW, decide(tap, screen(button("Next"), app = "example.wallet")))
-        assertEquals(Decision.REVIEW, decide(tap, screen(button("Privacy").copy(state = "unchecked"))))
-        assertEquals(Decision.RUN, decide(tap, screen(button("Privacy"))))
+        assertEquals(Decision.REVIEW, decide(tap, screen(button("Send"), app = "example.bank")))
+        assertEquals(Decision.REVIEW, decide(tap, screen(button("Evet"), caption("Bu kişi silinsin mi? Geri alınamaz"))))
+        assertEquals(Decision.RUN, decide(tap, screen(button("Privacy").copy(state = "unchecked"))))
+        assertEquals(true, paymentOrDeletion(screen(button("OK"), app = "example.wallet")))
+        assertEquals(false, paymentOrDeletion(screen(button("Send"), field("Message"))))
     }
 
     @Test fun credentialsAndPermissionsStayBlocked() {

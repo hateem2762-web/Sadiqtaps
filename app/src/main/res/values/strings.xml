@@ -29,7 +29,7 @@
     <string name="skydive_say_send">Send</string>
     <string name="skydive_clear_marks">Clear drawings</string>
     <string name="skydive_review">Cancel “%1$s” · %2$ds</string>
-    <string name="skydive_review_option">Pause before sending, paying or deleting</string>
+    <string name="skydive_review_option">Pause before paying or deleting</string>
     <string name="skydive_speed_title">Action speed</string>
     <string name="skydive_speed_deliberate">Deliberate (easy to follow)</string>
     <string name="skydive_instructions_title">Your instructions</string>

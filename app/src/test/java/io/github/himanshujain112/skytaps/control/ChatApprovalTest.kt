@@ -21,7 +21,7 @@ class ChatApprovalTest {
         val screen = chat()
         val writing = requireNotNull(approval.action(screen, type))
         val sending = requireNotNull(approval.action(screen, send))
-        assertEquals(Decision.REVIEW, decide(send, screen))
+        assertEquals(Decision.RUN, decide(send, screen, modelSensitive = false))
         assertFalse(approval.canSkip(sending))
         approval.heard("send on my way") { screen }
         assertTrue(approval.canSkip(writing))

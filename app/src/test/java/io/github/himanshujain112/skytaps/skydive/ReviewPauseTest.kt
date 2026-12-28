@@ -5,13 +5,13 @@ import org.junit.Assert.assertNull
 import org.junit.Test
 
 class ReviewPauseTest {
-    @Test fun `send, pay and delete buttons pause`() {
-        for (label in listOf("Send", "Delete chat", "Pay now", "btn_send", "Gönder", "SİL", "Satın al"))
+    @Test fun `pay and delete buttons pause`() {
+        for (label in listOf("Send money", "Delete chat", "Pay now", "btn_pay", "Para gönder", "SİL", "Satın al"))
             assertEquals(label, ReviewPause.match(listOf(label)))
     }
 
     @Test fun `ordinary controls and message text do not`() {
-        for (label in listOf("Open", "Sender", "Silent mode", "Payments history", null, "",
+        for (label in listOf("Open", "Send", "Gönder", "Post", "Sender", "Silent mode", "Payments history", null, "",
             "Can you send me the photos from yesterday when you get home?"))
             assertNull(label, ReviewPause.match(listOf(label)))
     }

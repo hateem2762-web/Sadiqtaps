@@ -71,7 +71,7 @@ internal class ChatApproval {
             item.clickable && item.nativeId(screen.app) in sendIds
         } ?: return null
         val tap = Step(Kind.TAP, id, sensitive = true)
-        if (decide(tap, screen) != Decision.REVIEW) return null
+        if (decide(tap, screen) == Decision.BLOCK) return null
         return tap.takeIf { action(screen, tap)?.let(::canSkip) == true }
     }
 

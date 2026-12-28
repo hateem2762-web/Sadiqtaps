@@ -65,7 +65,8 @@ In Chrome, try “Open a new tab, search for otter games and open it”. Skytaps
 
 ## Games, messages and language (Sadiqtaps)
 
-- **Games and drawn screens:** with Gemini Live or GPT Realtime and **Share screen images** on, the model can tap a point it sees (for example a Claim button), type into the focused box and press Enter. These taps can't be verified, and Enter always asks for approval.
+- **Games and drawn screens:** with Gemini Live or GPT Realtime and **Share screen images** on, the model can tap a point it sees (for example a Claim button), type into the focused box and press Enter. These taps can't be verified.
+- **Approvals:** only paying and deleting ask first. Sending, posting and sharing run without asking. Detection reads button labels and screen text (English, Turkish, Azerbaijani), so it can miss unlabelled or drawn buttons.
 - **Language:** live voice modes reply in the language you speak. Local controls remain English only.
 - **Messages:** "gönder" / "mesajı gönder" / "göndər" send the draft visible in a supported chat app, like "send it".
 
@@ -78,7 +79,7 @@ New installs start with **ChatGPT Skydive** selected. Sign in during setup or fr
 While a session runs:
 
 - **Take over** by touching the screen. Planned actions are dropped and new ones wait until you have been still for 2.5 seconds.
-- **Review pause.** Before pressing a button labelled send, pay, delete or similar (English or Turkish), Skydive counts down for 4 seconds with a **Cancel** button. This reads button labels, so it can miss unlabelled controls, keyboard Enter and swipe gestures.
+- **Review pause.** Before pressing a button labelled pay, delete or similar (English or Turkish), Skydive counts down for 4 seconds with a **Cancel** button. This reads button labels, so it can miss unlabelled controls, keyboard Enter and swipe gestures.
 - **Action speed** (Deliberate, Balanced, Fast) and **your own instructions** are in Skydive options. Both apply from the next session.
 - A **clear** button appears on the control bar while drawings are on screen.
 

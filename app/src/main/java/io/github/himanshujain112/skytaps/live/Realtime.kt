@@ -66,8 +66,8 @@ internal object PhoneTool {
         For "scroll to the footer" call scroll_until once with text "footer". Use new_tab in Chrome.
         Choose the main vertical scroll region, not a carousel. Use wait if a result is still loading.
         Refer to the user's last goal and verified actions for follow-ups and corrections.
-        Mark sensitive=true for anything consequential, including sending, purchasing, publishing, deleting or
-        changing accounts. The phone checks the user's request and handles approvals itself.
+        Mark sensitive=true only for paying, buying, moving money or deleting something. Sending, posting,
+        sharing and ordinary taps are not sensitive. The phone handles approvals itself.
         Do not ask for additional verbal approval for routine messaging. Never echo a message as sent
         without a successful phone result. Typing a draft does not mean it was sent.
         Never handle credentials or permission prompts. Stop on a blocked, denied, cancelled or unverified result.
@@ -82,7 +82,7 @@ internal object PhoneTool {
             .put("revision", field("integer", "Latest observation revision. Required except for observe, direct launch or first navigation or scroll."))
             .put("target", field("integer", "Control id for tap, long_press, type, search, up or down."))
             .put("text", field("string", "App name for launch, text for type, query for search or label/top/bottom/footer for scroll_until."))
-            .put("sensitive", field("boolean", "True for any action needing confirmation."))
+            .put("sensitive", field("boolean", "True only for paying or deleting."))
             .put("x", field("integer", "tap_point only: 0 (left edge of the screen image) to 1000 (right edge)."))
             .put("y", field("integer", "tap_point only: 0 (top edge of the screen image) to 1000 (bottom edge)."))
         return JSONObject().put("type", "object").put("properties", fields)

@@ -841,7 +841,7 @@ class PhoneService : AccessibilityService() {
         val bounds = before.items.getOrNull(step.target)?.bounds
         val geminiLive = live && planner.mode.value == Mode.GEMINI_LIVE && !visualPlanning
         val decision = liveDecision(step, before, geminiLive)
-        val message = if (decision == Decision.REVIEW && geminiLive) chatApproval.action(before, step) else null
+        val message = if (decision != Decision.BLOCK && geminiLive) chatApproval.action(before, step) else null
         val preapproved = message != null && chatApproval.canSkip(message)
         when (decision) {
             Decision.BLOCK -> throw UserNotice("Please handle credentials and permissions yourself.")
@@ -890,7 +890,7 @@ class PhoneService : AccessibilityService() {
         val current = readScreen()
         var resolved = step.target
         if (current.view != before) {
-            if (decision != Decision.RUN || current.view.window != before.window || current.view.app != before.app)
+            if (decision != Decision.RUN || message?.send == true || current.view.window != before.window || current.view.app != before.app)
                 throw UserNotice("The screen changed. The pending action was cancelled.")
             val scroll = before.rebindScroll(current.view, step)
             if (scroll != null) resolved = scroll
@@ -946,14 +946,13 @@ class PhoneService : AccessibilityService() {
             decide(Step(if (step.kind == Kind.TYPE_FOCUSED) Kind.TYPE else Kind.TAP, it, step.text), before, step.sensitive)
         }
         if (usual == Decision.BLOCK) throw UserNotice("Please handle credentials and permissions yourself.")
-        // Enter usually sends, so it always asks.
-        if (step.sensitive || usual == Decision.REVIEW || step.kind == Kind.ENTER) {
+        if (step.sensitive || usual == Decision.REVIEW || paymentOrDeletion(before)) {
             val pending = CompletableDeferred<Boolean>()
             review = pending
             reviewPackage = before.app
             val prompt = when (step.kind) {
                 Kind.TYPE_FOCUSED -> "Type “${step.text}”?"
-                Kind.ENTER -> "Press Enter? This may send what is written."
+                Kind.ENTER -> "Press Enter? This may pay or delete."
                 else -> "Tap the marked spot?"
             }
             val spot = box?.let { Rect(px.toInt() - 40, py.toInt() - 40, px.toInt() + 40, py.toInt() + 40).flattenToString() }
