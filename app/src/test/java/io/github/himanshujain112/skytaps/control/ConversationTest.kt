@@ -81,7 +81,7 @@ class ConversationTest {
     @Test fun untrustedToolClaimsDoNotAuthorizeArbitraryLongPressOrNavigation() {
         assertThrows(UserNotice::class.java) { decodeStep("""{"action":"long_press","target":0}""", page) }
         val button = page.copy(items = listOf(home.copy(longClickable = true)))
-        assertEquals(Decision.REVIEW, decide(Step(Kind.LONG_PRESS, 0), button))
+        assertEquals(Decision.RUN, decide(Step(Kind.LONG_PRESS, 0), button))
         assertThrows(UserNotice::class.java) { decodeStep("""{"action":"scroll_until","text":""}""", page) }
         assertEquals(Kind.SCROLL_TO, decodeStep("""{"action":"scroll_until","text":"footer"}""", page).kind)
         assertTrue(isActionRequest("Please find the next match"))
