@@ -68,6 +68,7 @@ In Chrome, try “Open a new tab, search for otter games and open it”. Skytaps
 - **Games and drawn screens:** with Gemini Live or GPT Realtime and **Share screen images** on, the model can tap a point it sees (for example a Claim button), type into the focused box and press Enter. These taps can't be verified.
 - **Approvals:** only paying and deleting ask first. Sending, posting and sharing run without asking. Detection reads button labels and screen text (English, Turkish, Azerbaijani), so it can miss unlabelled or drawn buttons.
 - **Language:** live voice modes reply in the language you speak. Local controls remain English only.
+- **Typing:** during a Local controls or Gemini Live session, tap Nimbus, then **Write** to type a command instead of saying it.
 - **Messages:** "gönder" / "mesajı gönder" / "göndər" send the draft visible in a supported chat app, like "send it".
 
 ## ChatGPT Skydive

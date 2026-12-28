@@ -5,6 +5,10 @@ import android.graphics.Color
 import android.graphics.PixelFormat
 import android.graphics.Rect
 import android.graphics.drawable.GradientDrawable
+import android.text.InputFilter
+import android.text.InputType
+import android.view.inputmethod.EditorInfo
+import android.view.inputmethod.InputMethodManager
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
@@ -98,7 +102,69 @@ internal class FloatingControls(private val context: Context) {
         })
     }
 
+    private var typing: View? = null
+
+    private fun LinearLayout.writeButton() {
+        if (!ListeningService.canType) return
+        button("Write", purple, ::openTyping)
+        // The menu is reused, so this button has to stay usable after the box closes.
+        getChildAt(childCount - 1).setOnClickListener { openTyping() }
+    }
+
+    private fun closeTyping() {
+        typing?.let(wm::removeViewImmediate)
+        typing = null
+    }
+
+    /** A small box with its own keyboard focus. It sits at the top so the keyboard never covers it. */
+    private fun openTyping() {
+        if (typing != null) return
+        (context as? PhoneService)?.beginTyping()
+        val field = EditText(context).apply {
+            hint = "Komutu yaz"
+            setTextColor(Color.WHITE)
+            setHintTextColor(Color.LTGRAY)
+            textSize = 16f
+            maxLines = 3
+            filters = arrayOf(InputFilter.LengthFilter(600))
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE
+            imeOptions = EditorInfo.IME_ACTION_SEND or EditorInfo.IME_FLAG_NO_EXTRACT_UI
+            setRawInputType(InputType.TYPE_CLASS_TEXT)
+        }
+        fun submit() {
+            val text = field.text.toString().trim()
+            if (text.isEmpty()) return
+            closeTyping()
+            ListeningService.type(text)
+        }
+        field.setOnEditorActionListener { _, action, _ ->
+            if (action == EditorInfo.IME_ACTION_SEND) submit()
+            action == EditorInfo.IME_ACTION_SEND
+        }
+        val box = LinearLayout(context).apply {
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(12), dp(6), dp(6), dp(6))
+            background = pill(ink)
+            addView(field, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+            button("Send", purple, ::submit)
+            getChildAt(childCount - 1).setOnClickListener { submit() }
+            button("\u2715", red, ::closeTyping)
+        }
+        wm.addView(box, params().apply {
+            flags = WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL
+            width = (metrics.widthPixels - dp(16)).coerceAtMost(dp(520))
+            gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
+            y = dp(48)
+        })
+        typing = box
+        field.requestFocus()
+        field.postDelayed({
+            context.getSystemService(InputMethodManager::class.java).showSoftInput(field, InputMethodManager.SHOW_IMPLICIT)
+        }, 150)
+    }
+
     fun hide() {
+        closeTyping()
         clearPointer()
         row.removeCallbacks(collapse)
         expanded = false
@@ -117,10 +183,12 @@ internal class FloatingControls(private val context: Context) {
 
     fun busy(status: String, stop: () -> Unit, bounds: String? = null) = display(status, Mood.THINKING, bounds) {
         if (ListeningService.active.value) button("Pause", purple, ListeningService::pause)
+        writeButton()
         button("Stop", red, stop)
     }
 
     fun listening(text: String, stop: () -> Unit) = display(text, Mood.LISTENING) {
+        writeButton()
         button("Pause", purple, ListeningService::pause)
         button("Stop", red, stop)
     }
@@ -205,7 +273,7 @@ internal class FloatingControls(private val context: Context) {
             textSize = 15f
             gravity = Gravity.CENTER
             setOnClickListener { isEnabled = false; action() }
-        }, LinearLayout.LayoutParams(dp(81), dp(48)).apply { marginStart = dp(4) })
+        }, LinearLayout.LayoutParams(dp(if (title.length > 1) 72 else 48), dp(48)).apply { marginStart = dp(4) })
     }
 
     private inner class DragHandle(context: Context) : FrameLayout(context) {

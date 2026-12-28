@@ -12,6 +12,7 @@ import android.media.MediaRecorder
 import android.media.audiofx.AcousticEchoCanceler
 import android.os.IBinder
 import android.os.PowerManager
+import android.os.SystemClock
 import android.widget.Toast
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
@@ -46,6 +47,9 @@ class ListeningService : Service() {
         fun stop() { running?.finishSession() }
         fun pause() { running?.setPaused(true) }
         fun resume() { running?.setPaused(false) }
+        /** Typing works with local controls and Gemini Live. */
+        val canType get() = running?.let { it.typedInput != null && !it.paused.value } == true
+        fun type(text: String) { running?.submitTyped(text) }
     }
 
     private val scope = CoroutineScope(Dispatchers.Main.immediate + SupervisorJob())
@@ -53,6 +57,16 @@ class ListeningService : Service() {
     private val paused = MutableStateFlow(false)
     private var buffered = ""
     private var submit: Job? = null
+    private var typedInput: ((String) -> Unit)? = null
+    private var typedAt = 0L
+
+    private fun submitTyped(text: String) {
+        scope.launch {
+            // The typing box has to close first, so that the app below is the active window again.
+            delay(600)
+            if (running === this@ListeningService && !paused.value) typedInput?.invoke(text.take(600))
+        }
+    }
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -132,8 +146,12 @@ class ListeningService : Service() {
                     .buffer(if (cloud) 100 else 50, BufferOverflow.DROP_OLDEST).produceIn(this)
                 try {
                     if (cloud) converse(app, phone, provider, images, audio.receiveAsFlow())
-                    else app.speech.run(audio.receiveAsFlow(), phone.speechHints(), ready, transcript)
+                    else {
+                        typedInput = { phone.runCommand(it) }
+                        app.speech.run(audio.receiveAsFlow(), phone.speechHints(), ready, transcript)
+                    }
                 } finally {
+                    typedInput = null
                     audio.cancel()
                 }
             }
@@ -164,8 +182,10 @@ class ListeningService : Service() {
                 else -> error("Expected a speech provider")
             }
             val playback = VoicePlayback(this)
+            val written = MutableSharedFlow<String>(extraBufferCapacity = 4)
             val events = object : RealtimeEvents {
                 private var answering = false
+                override val typed = written
                 override fun ready() {
                     voiceTrace("voice connection ready")
                     service.listening("")
@@ -193,6 +213,8 @@ class ListeningService : Service() {
                 override fun interrupt() {
                     voiceTrace("provider interruption")
                     playback.interrupt()
+                    // Typing over a spoken reply interrupts it, but must not cancel the typed command.
+                    if (SystemClock.elapsedRealtime() - typedAt < 1_500) return
                     if (!service.confirmingPhoto) service.interruptTools()
                 }
 
@@ -210,6 +232,12 @@ class ListeningService : Service() {
                 }
 
                 override suspend fun phone(arguments: JSONObject) = service.tool(arguments)
+            }
+            if (provider == Provider.GEMINI && app.planner.geminiVoice.value != GeminiVoice.DUPLEX) typedInput = { text ->
+                playback.interrupt()
+                typedAt = SystemClock.elapsedRealtime()
+                events.heard(text, true)
+                written.tryEmit(text)
             }
             try {
                 engine.run(audio, if (images) service.frames() else emptyFlow(), events)

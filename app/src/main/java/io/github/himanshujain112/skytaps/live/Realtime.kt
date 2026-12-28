@@ -1,6 +1,7 @@
 package io.github.himanshujain112.skytaps.live
 
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.emptyFlow
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -10,6 +11,8 @@ internal interface RealtimeEngine {
 }
 
 internal interface RealtimeEvents {
+    /** Commands the user typed during the session. */
+    val typed: Flow<String> get() = emptyFlow()
     fun ready()
     fun speechStarted() {}
     fun reconnecting() = interrupt()

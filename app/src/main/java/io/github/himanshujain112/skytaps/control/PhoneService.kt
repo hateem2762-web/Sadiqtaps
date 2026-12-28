@@ -176,6 +176,13 @@ class PhoneService : AccessibilityService() {
         overlay.busy("Starting live listening…", ::stop)
     }
 
+    /** Stop whatever is running while the user types the next command. */
+    fun beginTyping() {
+        task?.cancel()
+        task = null
+        interruptTools()
+    }
+
     fun pauseLive() {
         liveEnded(null)
         overlay.paused(ListeningService::resume, ::stop)

@@ -71,6 +71,11 @@ internal class GeminiLive(
                             lastFrame = now
                         }
                     }
+                    if (!duplex) launch {
+                        events.typed.collect { text ->
+                            active.get()?.write(JSONObject().put("realtimeInput", JSONObject().put("text", text)).toString())
+                        }
+                    }
                     var lastResume = 0L
                     while (isActive) {
                         val (socket, listener) = connection
