@@ -77,13 +77,6 @@ internal class SkydiveOverlay(
     private var persistent: String? = null
     private val bannerDone = Runnable { showStatus(persistent) }
     private val bar = ControlBar(service)
-    private val dock = LinearLayout(service).apply {
-        orientation = LinearLayout.VERTICAL
-        gravity = Gravity.CENTER_HORIZONTAL
-        addView(status, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { bottomMargin = dp(6) })
-        addView(cancel, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { bottomMargin = dp(6) })
-        addView(bar, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
-    }
     private val cancel = TextView(service).apply {
         setTextColor(Color.WHITE)
         textSize = 15f
@@ -98,6 +91,13 @@ internal class SkydiveOverlay(
             countdown(null, 0)
             onTakeover()
         }
+    }
+    private val dock = LinearLayout(service).apply {
+        orientation = LinearLayout.VERTICAL
+        gravity = Gravity.CENTER_HORIZONTAL
+        addView(status, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { bottomMargin = dp(6) })
+        addView(cancel, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { bottomMargin = dp(6) })
+        addView(bar, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
     }
     private var countdownTick: Runnable? = null
     private var injecting = false
