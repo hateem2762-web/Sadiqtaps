@@ -60,6 +60,14 @@ class PhoneTurnTest {
         assertThrows(UserNotice::class.java) { turn.consume(action(last), screen) }
     }
 
+    @Test fun aControlStaysUsableWhileOtherThingsOnTheScreenMove() {
+        turn.begin()
+        val id = revision()
+        val busy = screen.copy(items = listOf(Item("Ad", true, false, false, "0 0 1 1", "ad")) + screen.items)
+        assertFalse(turn.requiresObservation(action(id), busy))
+        assertEquals(1, turn.consume(action(id), busy).target)
+    }
+
     @Test fun changedSuggestionsRequestANewDecisionWithoutEndingTheTurn() {
         turn.begin()
         val id = revision()

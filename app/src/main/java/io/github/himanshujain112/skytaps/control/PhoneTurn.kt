@@ -129,7 +129,19 @@ internal class PhoneTurn(private val clock: () -> Long) {
         val last = snapshot
         if (last != null && (screen.app != last.app || screen.window != last.window))
             throw UserNotice("The active window changed. Ask again to continue.")
-        return last != screen || arguments.index("revision") != revision
+        return arguments.index("revision") != revision || last == null || current(arguments, last, screen) == null
+    }
+
+    /** The request with its target found again on this screen, or null if that control itself changed. */
+    private fun current(arguments: JSONObject, seen: Screen, now: Screen): JSONObject? {
+        if (seen == now) return arguments
+        if (seen.app != now.app || seen.window != now.window) return null
+        if (!arguments.has("target")) return arguments
+        val id = arguments.index("target") ?: return null
+        val wanted = seen.items.getOrNull(id) ?: return arguments
+        val found = if (now.items.getOrNull(id) == wanted) id
+            else now.items.indices.singleOrNull { now.items[it] == wanted } ?: return null
+        return JSONObject(arguments.toString()).put("target", found)
     }
 
     fun refresh(screen: Screen, expected: Int, history: List<String> = emptyList()): String {
@@ -142,9 +154,9 @@ internal class PhoneTurn(private val clock: () -> Long) {
         check(epoch)
         val last = snapshot
         snapshot = null
-        if (last == null || last != screen || arguments.index("revision") != revision)
-            throw UserNotice("This view changed or was already used. Observe again.")
-        val step = decodeStep(arguments.toString(), last)
+        val request = last?.takeIf { arguments.index("revision") == revision }?.let { current(arguments, it, screen) }
+            ?: throw UserNotice("This view changed or was already used. Observe again.")
+        val step = decodeStep(request.toString(), screen)
         if (step.kind == Kind.DONE || step.kind == Kind.STOP) throw UserNotice("Unexpected action.")
         if (++count > 8) throw UserNotice("Eight steps reached. Wait for another command.")
         refreshes = 0

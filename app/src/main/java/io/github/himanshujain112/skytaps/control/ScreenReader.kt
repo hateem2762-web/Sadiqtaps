@@ -26,7 +26,7 @@ internal fun PhoneService.readScreen(): LiveScreen {
     // Visit the complete exposed window before releasing any labels to the planner.
     // Fail closed on password fields, deep recursion or unusually large trees.
     fun visit(node: AccessibilityNodeInfo, depth: Int): String {
-        if (++count > 1200 || depth > 48) throw UserNotice("This screen is too complex. Try a simpler view.")
+        if (++count > 4000 || depth > 100) throw UserNotice("This screen is too complex. Try a simpler view.")
         if (node.isPassword) throw UserNotice("Private field detected. Continue by hand.")
         if (node.isEditable && (node.isFocused || !node.text.isNullOrEmpty())) allowImage = false
         val active = node.isVisibleToUser && node.isEnabled

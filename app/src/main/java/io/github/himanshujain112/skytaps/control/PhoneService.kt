@@ -105,14 +105,11 @@ class PhoneService : AccessibilityService() {
             return
         }
         if (event.eventTime <= ignoreOwnEventsUntil || (!live && task?.isActive != true)) return
-        // Chrome updates its URL and page position as results arrive. A passive update to
-        // an unfocused field doesn't mean the user took over. Clicks still interrupt.
-        if (event.eventType == AccessibilityEvent.TYPE_VIEW_TEXT_CHANGED && event.source?.isFocused == false) return
-        if (event.eventType == AccessibilityEvent.TYPE_VIEW_SCROLLED &&
-            (loadingResults || event.packageName.toString() == openingApp && event.eventTime <= layoutUntil)) return
+        // Busy apps scroll and rewrite text on their own all the time. Only a press means the user took over.
+        if (event.eventType != AccessibilityEvent.TYPE_VIEW_CLICKED &&
+            event.eventType != AccessibilityEvent.TYPE_VIEW_LONG_CLICKED) return
         // The user changed the app while we were observing, deciding or waiting for approval.
-        if (event.eventType == AccessibilityEvent.TYPE_VIEW_CLICKED ||
-            event.eventType == AccessibilityEvent.TYPE_VIEW_LONG_CLICKED) chatApproval.clear()
+        chatApproval.clear()
         if (task?.isActive == true || review != null || toolLock.isLocked || (live && turn.active)) {
             voiceTrace("manual takeover event ${event.eventType}")
             conversation.forgetTargets()
@@ -903,8 +900,14 @@ class PhoneService : AccessibilityService() {
             if (scroll != null) resolved = scroll
             else if (step.kind in setOf(Kind.UP, Kind.DOWN)) throw ChangedTarget(current.view)
             else if (step.kind !in setOf(Kind.HOME, Kind.BACK, Kind.RECENTS) && !before.sameTarget(current.view, step)) {
+                val moved = before.items.getOrNull(step.target)?.let { wanted ->
+                    current.view.items.indices.singleOrNull { current.view.items[it] == wanted }
+                }
+                if (moved != null && decide(step.copy(target = moved), current.view) == Decision.RUN) resolved = moved
+                else {
                 if (live && planner.selected.value.streamsAudio) throw ChangedTarget(current.view)
                 throw UserNotice("The target moved. Please try again.")
+                }
             }
         }
         // A voice-authorized send never transfers to another target or draft.
@@ -913,15 +916,32 @@ class PhoneService : AccessibilityService() {
                 throw UserNotice("Chat access ended. Please ask again.")
             if (message.send) chatApproval.endTurn()
         }
-        ignoreOwnEventsUntil = SystemClock.uptimeMillis() + 760
+        ignoreOwnEventsUntil = SystemClock.uptimeMillis() + 1_500
+        var clicked = true
         when (step.kind) {
             Kind.HOME, Kind.BACK, Kind.RECENTS -> navigate(step.kind)
             Kind.OPEN -> if (openApp(step.text, spoken = live) { checkTurn(); checkScreen(before) } == null)
                 throw UserNotice("No unique app named ${step.text}.")
             // A refused click is not final: the touch below is tried when nothing changes.
-            else -> if (step.kind == Kind.TAP && decision == Decision.RUN && message == null)
-                current.controls[resolved].performAction(AccessibilityNodeInfo.ACTION_CLICK)
-            else perform(current.controls[resolved], step)
+            else -> {
+                val node = current.controls[resolved]
+                val free = decision == Decision.RUN && message == null
+                if (step.kind == Kind.TAP && free) clicked = node.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+                else if (step.kind == Kind.TYPE && free) {
+                    val set = node.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, Bundle().apply {
+                        putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, step.text)
+                    })
+                    if (!set) {
+                        // Type through the keyboard connection, as if the box had been tapped first.
+                        node.performAction(AccessibilityNodeInfo.ACTION_FOCUS)
+                        node.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+                        delay(500)
+                        checkTurn()
+                        if (Typist(this).type(step.text) != Outcome.DONE)
+                            throw UserNotice("I couldn't type there.")
+                    }
+                } else perform(node, step)
+            }
         }
         if (bounds != null) overlay.acted()
         overlay.busy("Checking the result…", ::stop)
@@ -939,16 +959,19 @@ class PhoneService : AccessibilityService() {
         var after = settled()
         // Some apps ignore the accessibility click, so touch the button like a finger. Never for paying,
         // deleting or messages, and only when that button is what lies under the touch.
-        if (after == current.view && step.kind == Kind.TAP && decision == Decision.RUN && message == null) {
-            val spot = Rect.unflattenFromString(current.view.items[resolved].bounds)
-            if (spot != null && current.view.clickableAt(spot.centerX(), spot.centerY()) == resolved) {
-                overlay.hide()
-                delay(120)
-                checkTurn()
-                checkScreen(current.view)
-                ignoreOwnEventsUntil = SystemClock.uptimeMillis() + 900
+        if ((!clicked || after == current.view) && step.kind == Kind.TAP && decision == Decision.RUN && message == null) {
+            val wanted = current.view.items[resolved]
+            overlay.hide()
+            delay(120)
+            checkTurn()
+            val now = readScreen().view
+            val index = now.items.indices.singleOrNull { now.items[it] == wanted }
+            val spot = Rect.unflattenFromString(wanted.bounds)
+            if (now.app == current.view.app && now.window == current.view.window && index != null && spot != null &&
+                now.clickableAt(spot.centerX(), spot.centerY()) == index) {
+                ignoreOwnEventsUntil = SystemClock.uptimeMillis() + 1_500
                 if (tapAt(spot.exactCenterX(), spot.exactCenterY())) after = settled()
-            }
+            } else if (!clicked) throw UserNotice("The app declined this action.")
         }
         chatApproval.observe(after)
         if (after == current.view) throw UserNotice("I couldn't verify a change. Stopped to avoid repeating the action.")
