@@ -118,6 +118,9 @@ internal class PhoneTurn(private val clock: () -> Long) {
         snapshot = screen
         return screen.observation().put("revision", ++revision).apply {
             if (history.isNotEmpty()) put("recentActions", JSONArray(history))
+            if (screen.items.none { it.clickable }) put("noControls",
+                "Nothing here can be tapped by id. To press a visible button, call tap_point with its x and y. " +
+                    "Saying that you tap does nothing without that call.")
         }.toString()
     }
 

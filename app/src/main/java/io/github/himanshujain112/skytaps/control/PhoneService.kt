@@ -979,6 +979,11 @@ class PhoneService : AccessibilityService() {
                 delay(120)
                 checkTurn()
                 if (!tapAt(px, py)) throw UserNotice("Android didn't accept the tap.")
+                // Show where the touch went, so a wrong spot can be told apart from a game ignoring it.
+                overlay.point(Rect(px.toInt() - 40, py.toInt() - 40, px.toInt() + 40, py.toInt() + 40).flattenToString(),
+                    Kind.TAP)
+                delay(500)
+                overlay.acted()
             }
             Kind.TYPE_FOCUSED -> if (Typist(this).type(step.text) != Outcome.DONE)
                 throw UserNotice("Tap the text box first. I couldn't type there.")
@@ -1001,7 +1006,7 @@ class PhoneService : AccessibilityService() {
 
     private suspend fun tapAt(x: Float, y: Float): Boolean = suspendCancellableCoroutine { waiting ->
         val gesture = GestureDescription.Builder()
-            .addStroke(GestureDescription.StrokeDescription(Path().apply { moveTo(x, y) }, 0, 60)).build()
+            .addStroke(GestureDescription.StrokeDescription(Path().apply { moveTo(x, y) }, 0, 120)).build()
         val started = dispatchGesture(gesture, object : AccessibilityService.GestureResultCallback() {
             override fun onCompleted(description: GestureDescription) {
                 if (waiting.isActive) waiting.resume(true)
