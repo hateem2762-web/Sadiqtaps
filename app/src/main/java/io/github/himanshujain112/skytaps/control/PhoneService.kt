@@ -911,17 +911,37 @@ class PhoneService : AccessibilityService() {
             Kind.HOME, Kind.BACK, Kind.RECENTS -> navigate(step.kind)
             Kind.OPEN -> if (openApp(step.text, spoken = live) { checkTurn(); checkScreen(before) } == null)
                 throw UserNotice("No unique app named ${step.text}.")
-            else -> perform(current.controls[resolved], step)
+            // A refused click is not final: the touch below is tried when nothing changes.
+            else -> if (step.kind == Kind.TAP && decision == Decision.RUN && message == null)
+                current.controls[resolved].performAction(AccessibilityNodeInfo.ACTION_CLICK)
+            else perform(current.controls[resolved], step)
         }
         if (bounds != null) overlay.acted()
         overlay.busy("Checking the result…", ::stop)
-        var after = current.view
-        for (wait in listOf(90L, 130L, 230L, 380L, 600L)) {
-            delay(wait)
-            checkTurn()
-            if (rootInActiveWindow == null) continue
-            after = readScreen().view
-            if (after != current.view && (step.kind != Kind.TYPE || after.items.any { it.fieldValue == step.text })) break
+        suspend fun settled(): Screen {
+            var after = current.view
+            for (wait in listOf(90L, 130L, 230L, 380L, 600L)) {
+                delay(wait)
+                checkTurn()
+                if (rootInActiveWindow == null) continue
+                after = readScreen().view
+                if (after != current.view && (step.kind != Kind.TYPE || after.items.any { it.fieldValue == step.text })) break
+            }
+            return after
+        }
+        var after = settled()
+        // Some apps ignore the accessibility click, so touch the button like a finger. Never for paying,
+        // deleting or messages, and only when that button is what lies under the touch.
+        if (after == current.view && step.kind == Kind.TAP && decision == Decision.RUN && message == null) {
+            val spot = Rect.unflattenFromString(current.view.items[resolved].bounds)
+            if (spot != null && current.view.clickableAt(spot.centerX(), spot.centerY()) == resolved) {
+                overlay.hide()
+                delay(120)
+                checkTurn()
+                checkScreen(current.view)
+                ignoreOwnEventsUntil = SystemClock.uptimeMillis() + 900
+                if (tapAt(spot.exactCenterX(), spot.exactCenterY())) after = settled()
+            }
         }
         chatApproval.observe(after)
         if (after == current.view) throw UserNotice("I couldn't verify a change. Stopped to avoid repeating the action.")
